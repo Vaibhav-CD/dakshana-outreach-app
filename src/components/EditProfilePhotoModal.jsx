@@ -18,15 +18,15 @@ export default function EditProfilePhotoModal({
   onUpdatePhoto,
   onUpdateEmail
 }) {
-  if (!isOpen || !currentUser) return null
-
-  const isStrangerFace = typeof currentUser.photo === 'string' && currentUser.photo.includes('unsplash.com')
-  const initialPhoto = isStrangerFace ? null : (currentUser.photo || null)
+  const isStrangerFace = typeof currentUser?.photo === 'string' && currentUser.photo.includes('unsplash.com')
+  const initialPhoto = isStrangerFace ? null : (currentUser?.photo || null)
 
   const [previewPhoto, setPreviewPhoto] = useState(initialPhoto)
-  const [email, setEmail] = useState(currentUser.email || '')
+  const [email, setEmail] = useState(currentUser?.email || '')
   const [isSaving, setIsSaving] = useState(false)
   const [uploadError, setUploadError] = useState('')
+
+  if (!isOpen || !currentUser) return null
 
   const handleFileUpload = async (e) => {
     const file = e.target.files?.[0]

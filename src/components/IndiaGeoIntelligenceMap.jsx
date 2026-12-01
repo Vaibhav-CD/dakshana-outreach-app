@@ -673,24 +673,38 @@ export default function IndiaGeoIntelligenceMap({
   // Merge live session & post data dynamically into state metrics
   const statesData = useMemo(() => {
     return INITIAL_OUTREACH_STATES.map(st => {
-      // Find all live posts that belong to this state (by state code, name, or text mention)
+      const stateNameLower = st.name.toLowerCase()
+      const stateCodeLower = st.code.toLowerCase()
+      const codeBoundaryRegex = new RegExp(`\\b${st.code}\\b`)
+
+      // Find all completed outreach posts that belong to this state
       const matchingPosts = (posts || []).filter(p => {
         if (!p) return false
+        const isCompletedSession = Boolean(p.isCompleted) || (Number(p.visitsLogged) > 0)
+        if (!isCompletedSession) return false
+
         if (p.stateCode && (p.stateCode.toLowerCase() === st.id.toLowerCase() || p.stateCode.toUpperCase() === st.code.toUpperCase())) {
           return true
         }
-        if (p.stateName && p.stateName.toLowerCase() === st.name.toLowerCase()) {
+        if (p.stateName && p.stateName.toLowerCase() === stateNameLower) {
           return true
         }
-        const text = `${p.schoolName || ''} ${p.content || ''} ${p.title || ''}`.toLowerCase()
-        return text.includes(st.name.toLowerCase()) || text.includes(`(${st.code.toLowerCase()})`) || text.includes(st.code.toLowerCase())
+        const rawText = `${p.schoolName || ''} ${p.content || ''} ${p.title || ''}`
+        const textLower = rawText.toLowerCase()
+        return (
+          textLower.includes(stateNameLower) ||
+          textLower.includes(`(${stateCodeLower})`) ||
+          codeBoundaryRegex.test(rawText)
+        )
       })
 
-      const extraSessions = matchingPosts.reduce((acc, p) => acc + (p.visitsLogged || (p.isCompleted ? 1 : 0) || 1), 0)
+      const extraSessions = matchingPosts.reduce((acc, p) => acc + (Number(p.visitsLogged) || 1), 0)
       const extraStudents = matchingPosts.reduce((acc, p) => acc + (parseInt(p.studentsReached, 10) || 0), 0)
 
-      // Dynamically compile visited schools from live posts
-      const dynamicSchools = dataSourceMode === 'database_only' ? [] : [...(st.schoolsVisited || [])]
+      // Deep-clone baseline schools so baseline records are never mutated across re-renders
+      const dynamicSchools = dataSourceMode === 'database_only'
+        ? []
+        : (st.schoolsVisited || []).map(s => ({ ...s }))
       const dynamicScholars = new Set(dataSourceMode === 'database_only' ? [] : (st.activeScholars || []))
 
       matchingPosts.forEach(p => {
@@ -699,15 +713,17 @@ export default function IndiaGeoIntelligenceMap({
           const rawName = p.rawSchoolName || (p.schoolName ? p.schoolName.split('·')[0].trim() : '')
           if (rawName) {
             const foundSchool = dynamicSchools.find(s => s.name.toLowerCase() === rawName.toLowerCase())
+            const postSessions = Number(p.visitsLogged) || 1
+            const postStudents = parseInt(p.studentsReached, 10) || 0
             if (foundSchool) {
-              foundSchool.sessions += (p.visitsLogged || 1)
-              foundSchool.students += (parseInt(p.studentsReached, 10) || 0)
+              foundSchool.sessions += postSessions
+              foundSchool.students += postStudents
             } else {
               dynamicSchools.push({
                 name: rawName,
                 cluster: p.wing || 'Field Outreach',
-                sessions: p.visitsLogged || 1,
-                students: parseInt(p.studentsReached, 10) || 30,
+                sessions: postSessions,
+                students: postStudents,
                 topic: p.sessionTopic || p.title || 'Outreach Session'
               })
             }
@@ -755,10 +771,14 @@ export default function IndiaGeoIntelligenceMap({
   const totalConductedSessions = useMemo(() => statesData.reduce((acc, curr) => acc + curr.conductedSessions, 0), [statesData])
   const totalStudentsReached = useMemo(() => statesData.reduce((acc, curr) => acc + curr.studentsReached, 0), [statesData])
   const reachedStatesCount = useMemo(() => statesData.filter(st => st.conductedSessions > 0).length, [statesData])
-  const hotspotsCount = useMemo(() => statesData.filter(st => st.conductedSessions >= 10).length, [statesData])
-  const moderateCount = useMemo(() => statesData.filter(st => st.conductedSessions >= 4 && st.conductedSessions < 10).length, [statesData])
-  const lowCount = useMemo(() => statesData.filter(st => st.conductedSessions > 0 && st.conductedSessions < 4).length, [statesData])
-  const unreachedCount = useMemo(() => statesData.filter(st => st.conductedSessions === 0).length, [statesData])
+  const hotspotStates = useMemo(() => statesData.filter(st => st.conductedSessions >= 10), [statesData])
+  const moderateStates = useMemo(() => statesData.filter(st => st.conductedSessions >= 4 && st.conductedSessions < 10), [statesData])
+  const lowStates = useMemo(() => statesData.filter(st => st.conductedSessions > 0 && st.conductedSessions < 4), [statesData])
+  const unreachedStates = useMemo(() => statesData.filter(st => st.conductedSessions === 0), [statesData])
+  const hotspotsCount = hotspotStates.length
+  const moderateCount = moderateStates.length
+  const lowCount = lowStates.length
+  const unreachedCount = unreachedStates.length
 
   // Active selected state details
   const selectedState = useMemo(() => {
@@ -1001,7 +1021,9 @@ export default function IndiaGeoIntelligenceMap({
               <span className="text-2xl sm:text-3xl font-black text-emerald-300">{hotspotsCount}</span>
               <span className="text-xs text-white/80 font-bold">states (Dark Green)</span>
             </div>
-            <span className="text-[10px] text-emerald-200 block mt-0.5">Maharashtra, Karnataka</span>
+            <span className="text-[10px] text-emerald-200 block mt-0.5 truncate">
+              {hotspotStates.length > 0 ? hotspotStates.map(s => s.name).slice(0, 3).join(', ') : 'No 10+ hubs yet'}
+            </span>
           </div>
 
           <div className="bg-white/10 backdrop-blur-xs rounded-2xl p-3.5 border border-white/15">
@@ -1010,7 +1032,9 @@ export default function IndiaGeoIntelligenceMap({
               <span className="text-2xl sm:text-3xl font-black text-emerald-200">{moderateCount}</span>
               <span className="text-xs text-emerald-300 font-bold">states (Mid Green)</span>
             </div>
-            <span className="text-[10px] text-emerald-100 block mt-0.5">MP, RJ, UP, KL, TG</span>
+            <span className="text-[10px] text-emerald-100 block mt-0.5 truncate">
+              {moderateStates.length > 0 ? moderateStates.map(s => s.code).slice(0, 6).join(', ') : 'None in this tier'}
+            </span>
           </div>
 
           <div className="bg-white/10 backdrop-blur-xs rounded-2xl p-3.5 border border-white/15">
@@ -1019,7 +1043,9 @@ export default function IndiaGeoIntelligenceMap({
               <span className="text-2xl sm:text-3xl font-black text-white">{unreachedCount}</span>
               <span className="text-xs text-slate-300 font-bold">territories (White)</span>
             </div>
-            <span className="text-[10px] text-slate-300 block mt-0.5">JH, CG, NE, HR, AP, TN</span>
+            <span className="text-[10px] text-slate-300 block mt-0.5 truncate">
+              {unreachedStates.length > 0 ? `${unreachedStates.map(s => s.code).slice(0, 6).join(', ')}${unreachedStates.length > 6 ? '…' : ''}` : 'All territories reached!'}
+            </span>
           </div>
         </div>
       </div>
@@ -1207,6 +1233,7 @@ export default function IndiaGeoIntelligenceMap({
                     const isSelected = selectedStateId?.toLowerCase() === loc.id.toLowerCase()
                     const isHovered = hoveredStateId?.toLowerCase() === loc.id.toLowerCase()
                     const greenScale = getGreenGradientColor(loc.id)
+                    const isFilteredIn = !st || filteredStates.some(f => f.id === st.id)
 
                     return (
                       <path
@@ -1219,7 +1246,8 @@ export default function IndiaGeoIntelligenceMap({
                         strokeWidth={isSelected ? '2.5' : isHovered ? '2' : '0.8'}
                         strokeLinejoin="round"
                         strokeLinecap="round"
-                        className="transition-colors duration-150 cursor-pointer"
+                        opacity={isFilteredIn || isSelected || isHovered ? 1 : 0.25}
+                        className="transition-all duration-150 cursor-pointer"
                         onClick={() => setSelectedStateId(loc.id.toLowerCase())}
                         onMouseEnter={() => setHoveredStateId(loc.id.toLowerCase())}
                         onMouseLeave={() => setHoveredStateId(null)}

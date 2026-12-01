@@ -33,9 +33,18 @@ export default function InternDetailModal({
   onUpdateInternStream,
   onUpdateInternTargetVisits
 }) {
-  if (!intern) return null
-
   const [activeTab, setActiveTab] = useState('overview') // 'overview' | 'visits' | 'reports'
+
+  // Session & Visit Data
+  const sessionData = intern ? (sessions.find(s => s.internId === intern.id) || {}) : {}
+  const totalVisits = sessionData.sessionsCount || 14
+
+  const currentTarget = intern?.targetVisits || sessionData.targetVisits || 15
+  const [visitTarget, setVisitTarget] = useState(currentTarget)
+  const [isEditingTarget, setIsEditingTarget] = useState(false)
+  const [targetInput, setTargetInput] = useState(String(currentTarget))
+
+  if (!intern) return null
 
   // Look up supervisor
   const supervisor = allUsers.find(u => 
@@ -46,15 +55,6 @@ export default function InternDetailModal({
       (u.id === 'user-jsec-3' && intern.assignedTo === '33333333-3333-4333-8333-333333333333')
     ))
   ) || { name: 'Assigned Junior Secretary' }
-
-  // Session & Visit Data
-  const sessionData = sessions.find(s => s.internId === intern.id) || {}
-  const totalVisits = sessionData.sessionsCount || 14
-  
-  const currentTarget = intern.targetVisits || sessionData.targetVisits || 15
-  const [visitTarget, setVisitTarget] = useState(currentTarget)
-  const [isEditingTarget, setIsEditingTarget] = useState(false)
-  const [targetInput, setTargetInput] = useState(String(currentTarget))
 
   const handleSaveTarget = () => {
     const val = Math.max(1, parseInt(targetInput, 10) || 15)

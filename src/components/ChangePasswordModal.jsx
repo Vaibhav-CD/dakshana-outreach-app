@@ -20,9 +20,6 @@ export default function ChangePasswordModal({
   currentUser,
   onUpdatePassword
 }) {
-  // Enforce strictly: ONLY logged in users can change password
-  if (!isOpen || !currentUser) return null
-
   const [currentPassword, setCurrentPassword] = useState('')
   const [newPassword, setNewPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
@@ -34,6 +31,9 @@ export default function ChangePasswordModal({
   const [error, setError] = useState('')
   const [isSuccess, setIsSuccess] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
+
+  // Enforce strictly: ONLY logged in users can change password
+  if (!isOpen || !currentUser) return null
 
   const handleClose = () => {
     setCurrentPassword('')
